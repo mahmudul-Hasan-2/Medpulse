@@ -87,8 +87,8 @@ Seeded accounts for testing each role (update passwords before any public produc
 
 | Role           | Email                          | Password        | Scope                                                       |
 | :------------- | :----------------------------- | :-------------- | :---------------------------------------------------------- |
-| `ADMIN`        | `admin@medpulse.health`        | `MedPulse@2026` | All branches, users, cross-branch billing & metrics         |
-| `DOCTOR`       | `dr.rahman@medpulse.health`    | `MedPulse@2026` | Branch queue, consultations, lab orders/reviews             |
-| `RECEPTIONIST` | `desk.dhaka@medpulse.health`   | `MedPulse@2026` | Slot booking, check-ins, live queue & billing               |
-| `LAB_TECH`     | `lab.dhaka@medpulse.health`    | `MedPulse@2026` | Specimen intake, report entry, verification & notifications |
-| `PATIENT`      | `patient.demo@medpulse.health` | `MedPulse@2026` | Personal appointments, queue tracking, reports & invoices   |
+| `ADMIN`        | `admin@medpulse.health`        | `ChangeMe@123` | All branches, users, cross-branch billing & metrics         |
+| `DOCTOR`       | `dr.rahman@medpulse.health`    | `ChangeMe@123` | Branch queue, consultations, lab orders/reviews             |
+| `RECEPTIONIST` | `desk.dhaka@medpulse.health`   | `ChangeMe@123` | Slot booking, check-ins, live queue & billing               |
+| `LAB_TECH`     | `lab.dhaka@medpulse.health`    | `ChangeMe@123` | Specimen intake, report entry, verification & notifications |
+| `PATIENT`      | `patient.demo@medpulse.health` | `ChangeMe@123` | Personal appointments, queue tracking, reports & invoices   |
