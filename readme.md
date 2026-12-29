@@ -3,8 +3,8 @@
 MedPulse coordinates multi-branch outpatient appointment scheduling, live waiting room queues, diagnostic lab workflows, role-based access control (RBAC), and branch-aware billing for healthcare and diagnostic centers.
 
 - **Repository:** https://github.com/mahmudul-Hasan-2/Medpulse
-- **Live Frontend:** `<YOUR_FRONTEND_URL>`
-- **Live Backend API:** `<YOUR_BACKEND_URL>`
+- **Live Frontend:** `https://medpulse-frontend-pi.vercel.app/`
+- **Live Backend API:** `https://medpulse-backend-mu.vercel.app/`
 
 ## Features
 
