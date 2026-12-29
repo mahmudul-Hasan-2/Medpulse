@@ -45,7 +45,7 @@ Express API + Zod Validation + RBAC Middleware + Booking Mutex
 ### 1. Clone and Install Dependencies
 
 ```bash
-git clone [https://github.com/mahmudul-Hasan-2/Medpulse.git](https://github.com/mahmudul-Hasan-2/Medpulse.git)
+git clone https://github.com/mahmudul-Hasan-2/Medpulse.git
 cd Medpulse
 ```
 
