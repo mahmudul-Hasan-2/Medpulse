@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   CheckCircle2,
@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { useSocketConnection } from "@/lib/socket";
@@ -65,7 +64,7 @@ export default function DoctorDashboardPage() {
       .catch(() => setBranches([]));
   }, []);
 
-  async function loadData(targetBranchId: string) {
+  const loadData = useCallback(async (targetBranchId: string) => {
     if (!targetBranchId) return;
     setLoading(true);
     try {
@@ -76,21 +75,27 @@ export default function DoctorDashboardPage() {
       const apptList = (apptRes.data?.data ?? []) as Appointment[];
       setAppointments(apptList);
       setQueue((queueRes.data?.data ?? []) as QueueEntry[]);
-      if (!selectedAppt && apptList[0]) {
-        setSelectedAppt(apptList[0]);
-        setNoteDraft(apptList[0].notes ?? "");
-      }
+      setSelectedAppt((prev) => {
+        if (prev) return prev;
+        const first = apptList[0] ?? null;
+        if (first) {
+          setNoteDraft(first.notes ?? "");
+        }
+        return first;
+      });
     } catch {
       setAppointments([]);
       setQueue([]);
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
-    if (branchId) loadData(branchId);
-  }, [branchId]);
+    if (branchId) {
+      void loadData(branchId);
+    }
+  }, [branchId, loadData]);
 
   useEffect(() => {
     if (!socket || !branchId) return;
@@ -224,7 +229,7 @@ export default function DoctorDashboardPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => loadData(branchId)}
+            onClick={() => void loadData(branchId)}
             disabled={loading}
             className="gap-1.5"
           >

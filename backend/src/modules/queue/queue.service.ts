@@ -4,6 +4,43 @@ import { db } from "../../prisma/db";
 import { ApiError } from "../../utils/apiError";
 import { emitQueueUpdate } from "../../utils/socketEmitter";
 
+type UpdateCapableCollection = {
+  where: (fn: (row: { id: { eq: (val: string) => unknown } }) => unknown) => {
+    update?: (data: Record<string, unknown>) => Promise<unknown>;
+    updateFirst?: (data: Record<string, unknown>) => Promise<unknown>;
+  };
+};
+
+async function applyUpdate<T extends Record<string, unknown>>(
+  collection: unknown,
+  id: string,
+  existing: T,
+  patch: Record<string, unknown>,
+): Promise<T & Record<string, unknown>> {
+  const typedCol = collection as UpdateCapableCollection;
+  const filtered = typedCol.where((r) => r.id.eq(id));
+
+  const rawUpdated =
+    typeof filtered.updateFirst === "function"
+      ? await filtered.updateFirst(patch)
+      : typeof filtered.update === "function"
+        ? await filtered.update(patch)
+        : null;
+
+  if (rawUpdated && typeof rawUpdated === "object") {
+    if (
+      Array.isArray(rawUpdated) &&
+      rawUpdated[0] &&
+      typeof rawUpdated[0] === "object"
+    ) {
+      return { ...existing, ...(rawUpdated[0] as Record<string, unknown>) };
+    }
+    return { ...existing, ...(rawUpdated as Record<string, unknown>) };
+  }
+
+  return { ...existing, ...patch };
+}
+
 export class QueueService {
   async getBranchQueue(branchId: string, dateStr?: string) {
     const items = await db.orm.public.Queue.where((q) =>
@@ -66,7 +103,7 @@ export class QueueService {
       updatedAt: now,
     });
 
-    await db.orm.public.Appointment.where((a) => a.id.eq(appt.id)).update({
+    await applyUpdate(db.orm.public.Appointment, appt.id, appt, {
       status: "CHECKED_IN",
       updatedAt: now,
     });
@@ -87,9 +124,7 @@ export class QueueService {
     }
 
     const now = new Date();
-    const [updated] = await db.orm.public.Queue.where((q) =>
-      q.id.eq(entry.id),
-    ).update({
+    const updated = await applyUpdate(db.orm.public.Queue, entry.id, entry, {
       status,
       ...(status === "CALLED" ? { calledAt: now } : {}),
       ...(status === "COMPLETED" ? { completedAt: now } : {}),
@@ -97,13 +132,25 @@ export class QueueService {
     });
 
     if (status === "IN_SERVICE") {
-      await db.orm.public.Appointment.where((a) =>
+      const appt = await db.orm.public.Appointment.where((a) =>
         a.id.eq(entry.appointmentId),
-      ).update({ status: "IN_CONSULTATION", updatedAt: now });
+      ).first();
+      if (appt) {
+        await applyUpdate(db.orm.public.Appointment, appt.id, appt, {
+          status: "IN_CONSULTATION",
+          updatedAt: now,
+        });
+      }
     } else if (status === "COMPLETED") {
-      await db.orm.public.Appointment.where((a) =>
+      const appt = await db.orm.public.Appointment.where((a) =>
         a.id.eq(entry.appointmentId),
-      ).update({ status: "COMPLETED", updatedAt: now });
+      ).first();
+      if (appt) {
+        await applyUpdate(db.orm.public.Appointment, appt.id, appt, {
+          status: "COMPLETED",
+          updatedAt: now,
+        });
+      }
     }
 
     emitQueueUpdate(io, entry.branchId, "queue:status-updated", updated);

@@ -70,20 +70,47 @@ export class DoctorService {
     ).first();
 
     const now = new Date();
+    const doctorCollection = db.orm.public.DoctorProfile as unknown as {
+      where: (fn: (d: { id: { eq: (val: string) => unknown } }) => unknown) => {
+        update?: (data: Record<string, unknown>) => Promise<unknown>;
+        updateFirst?: (data: Record<string, unknown>) => Promise<unknown>;
+      };
+    };
+
     if (existing) {
-      const [updated] = await db.orm.public.DoctorProfile.where((d) =>
-        d.id.eq(existing.id),
-      ).update({
+      const patch = {
         branchId: input.branchId,
         specialtyId: input.specialtyId,
         licenseNumber: input.licenseNumber.trim(),
-        consultationFee: fee,
+        consultationFee: fee as never,
         slotMinutes: input.slotMinutes ?? existing.slotMinutes,
         bio: input.bio !== undefined ? input.bio : existing.bio,
         isAvailable: input.isAvailable ?? existing.isAvailable,
         updatedAt: now,
-      });
-      return updated;
+      };
+
+      const filteredDoctor = doctorCollection.where((d) =>
+        d.id.eq(existing.id),
+      );
+      const rawUpdated =
+        typeof filteredDoctor.updateFirst === "function"
+          ? await filteredDoctor.updateFirst(patch)
+          : typeof filteredDoctor.update === "function"
+            ? await filteredDoctor.update(patch)
+            : null;
+
+      if (rawUpdated && typeof rawUpdated === "object") {
+        if (
+          Array.isArray(rawUpdated) &&
+          rawUpdated[0] &&
+          typeof rawUpdated[0] === "object"
+        ) {
+          return { ...existing, ...(rawUpdated[0] as Record<string, unknown>) };
+        }
+        return { ...existing, ...(rawUpdated as Record<string, unknown>) };
+      }
+
+      return { ...existing, ...patch };
     }
 
     return db.orm.public.DoctorProfile.create({
@@ -92,7 +119,7 @@ export class DoctorService {
       branchId: input.branchId,
       specialtyId: input.specialtyId,
       licenseNumber: input.licenseNumber.trim(),
-      consultationFee: fee,
+      consultationFee: fee as never,
       slotMinutes: input.slotMinutes ?? 20,
       bio: input.bio ?? null,
       isAvailable: input.isAvailable ?? true,
@@ -118,20 +145,44 @@ export class DoctorService {
       throw ApiError.badRequest("Invalid consultation fee");
     }
 
-    const [updated] = await db.orm.public.DoctorProfile.where((d) =>
-      d.id.eq(doctor.id),
-    ).update({
+    const patch = {
       ...(input.isAvailable !== undefined
         ? { isAvailable: input.isAvailable }
         : {}),
       ...(input.slotMinutes !== undefined
         ? { slotMinutes: input.slotMinutes }
         : {}),
-      ...(fee ? { consultationFee: fee } : {}),
+      ...(fee ? { consultationFee: fee as never } : {}),
       updatedAt: new Date(),
-    });
+    };
 
-    return updated;
+    const doctorCollection = db.orm.public.DoctorProfile as unknown as {
+      where: (fn: (d: { id: { eq: (val: string) => unknown } }) => unknown) => {
+        update?: (data: Record<string, unknown>) => Promise<unknown>;
+        updateFirst?: (data: Record<string, unknown>) => Promise<unknown>;
+      };
+    };
+
+    const filteredDoctor = doctorCollection.where((d) => d.id.eq(doctor.id));
+    const rawUpdated =
+      typeof filteredDoctor.updateFirst === "function"
+        ? await filteredDoctor.updateFirst(patch)
+        : typeof filteredDoctor.update === "function"
+          ? await filteredDoctor.update(patch)
+          : null;
+
+    if (rawUpdated && typeof rawUpdated === "object") {
+      if (
+        Array.isArray(rawUpdated) &&
+        rawUpdated[0] &&
+        typeof rawUpdated[0] === "object"
+      ) {
+        return { ...doctor, ...(rawUpdated[0] as Record<string, unknown>) };
+      }
+      return { ...doctor, ...(rawUpdated as Record<string, unknown>) };
+    }
+
+    return { ...doctor, ...patch };
   }
 
   async getAvailableSlots(

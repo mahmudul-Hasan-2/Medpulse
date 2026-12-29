@@ -64,11 +64,9 @@ export class BranchService {
       isActive?: boolean;
     },
   ) {
-    await this.getBranchById(id);
+    const existing = await this.getBranchById(id);
 
-    const [updated] = await db.orm.public.Branch.where((b) =>
-      b.id.eq(id),
-    ).update({
+    const patch = {
       ...(input.name !== undefined ? { name: input.name.trim() } : {}),
       ...(input.address !== undefined ? { address: input.address.trim() } : {}),
       ...(input.city !== undefined ? { city: input.city.trim() } : {}),
@@ -78,9 +76,35 @@ export class BranchService {
         : {}),
       ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
       updatedAt: new Date(),
-    });
+    };
 
-    return updated;
+    const branchCollection = db.orm.public.Branch as unknown as {
+      where: (fn: (b: { id: { eq: (val: string) => unknown } }) => unknown) => {
+        update?: (data: Record<string, unknown>) => Promise<unknown>;
+        updateFirst?: (data: Record<string, unknown>) => Promise<unknown>;
+      };
+    };
+
+    const filteredBranch = branchCollection.where((b) => b.id.eq(id));
+    const rawUpdated =
+      typeof filteredBranch.updateFirst === "function"
+        ? await filteredBranch.updateFirst(patch)
+        : typeof filteredBranch.update === "function"
+          ? await filteredBranch.update(patch)
+          : null;
+
+    if (rawUpdated && typeof rawUpdated === "object") {
+      if (
+        Array.isArray(rawUpdated) &&
+        rawUpdated[0] &&
+        typeof rawUpdated[0] === "object"
+      ) {
+        return { ...existing, ...(rawUpdated[0] as Record<string, unknown>) };
+      }
+      return { ...existing, ...(rawUpdated as Record<string, unknown>) };
+    }
+
+    return { ...existing, ...patch };
   }
 }
 

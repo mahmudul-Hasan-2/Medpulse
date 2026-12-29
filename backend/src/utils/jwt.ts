@@ -16,7 +16,9 @@ export function signAccessToken(
 ): string {
   const options: SignOptions = {};
   if (env.JWT_ACCESS_EXPIRES_IN) {
-    options.expiresIn = env.JWT_ACCESS_EXPIRES_IN as SignOptions["expiresIn"];
+    options.expiresIn = env.JWT_ACCESS_EXPIRES_IN as NonNullable<
+      SignOptions["expiresIn"]
+    >;
   }
   return jwt.sign(
     { ...payload, tokenType: "access" },
@@ -30,7 +32,9 @@ export function signRefreshToken(
 ): string {
   const options: SignOptions = {};
   if (env.JWT_REFRESH_EXPIRES_IN) {
-    options.expiresIn = env.JWT_REFRESH_EXPIRES_IN as SignOptions["expiresIn"];
+    options.expiresIn = env.JWT_REFRESH_EXPIRES_IN as NonNullable<
+      SignOptions["expiresIn"]
+    >;
   }
   return jwt.sign(
     { ...payload, tokenType: "refresh" },

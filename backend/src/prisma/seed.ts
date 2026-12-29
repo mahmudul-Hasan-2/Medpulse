@@ -2,7 +2,12 @@ import "dotenv/config";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import BigNumber from "bignumber.js";
-import { db } from "./db";
+import { db, getDb } from "./db";
+
+type JsonScalar = string | number | boolean | null;
+type JsonArray = JsonScalar[] | JsonObject[];
+type JsonObject = { [key: string]: JsonValue };
+type JsonValue = JsonScalar | JsonArray | JsonObject;
 
 function id() {
   return crypto.randomUUID();
@@ -12,11 +17,105 @@ function now() {
   return new Date();
 }
 
+function asString(value: unknown, label = "id"): string {
+  if (typeof value === "string" && value.length > 0) {
+    return value;
+  }
+  throw new Error(`Expected non-empty string for ${label}`);
+}
+
+type OrmCollections = {
+  Branch: {
+    upsert: (args: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  };
+  Specialty: {
+    upsert: (args: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  };
+  User: {
+    where: (fn: (u: { email: { eq: (v: string) => unknown } }) => unknown) => {
+      first: () => Promise<Record<string, unknown> | null | undefined>;
+    };
+    create: (data: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  };
+  DoctorProfile: {
+    upsert: (args: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  };
+  PatientProfile: {
+    upsert: (args: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  };
+  Service: {
+    upsert: (args: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  };
+  Appointment: {
+    where: (
+      fn: (a: { bookingRef: { eq: (v: string) => unknown } }) => unknown,
+    ) => {
+      first: () => Promise<Record<string, unknown> | null | undefined>;
+    };
+    create: (data: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  };
+  Queue: {
+    where: (
+      fn: (q: { appointmentId: { eq: (v: string) => unknown } }) => unknown,
+    ) => {
+      first: () => Promise<Record<string, unknown> | null | undefined>;
+    };
+    create: (data: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  };
+  LabSample: {
+    where: (
+      fn: (s: { sampleCode: { eq: (v: string) => unknown } }) => unknown,
+    ) => {
+      first: () => Promise<Record<string, unknown> | null | undefined>;
+    };
+    create: (data: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  };
+  Report: {
+    where: (
+      fn: (r: { reportNumber: { eq: (v: string) => unknown } }) => unknown,
+    ) => {
+      first: () => Promise<Record<string, unknown> | null | undefined>;
+    };
+    create: (data: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  };
+  Payment: {
+    where: (
+      fn: (p: { invoiceNumber: { eq: (v: string) => unknown } }) => unknown,
+    ) => {
+      first: () => Promise<Record<string, unknown> | null | undefined>;
+    };
+    create: (data: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  };
+  Notification: {
+    where: (fn: (n: { userId: { eq: (v: string) => unknown } }) => unknown) => {
+      all: () => Promise<Array<Record<string, unknown>>>;
+    };
+    create: (data: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  };
+  AuditLog: {
+    create: (data: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  };
+};
+
+function getOrm(): OrmCollections {
+  const rawDb = db as unknown as {
+    orm?: { public?: Partial<OrmCollections> };
+  };
+  const pub = rawDb.orm?.public;
+  if (!pub) {
+    throw new Error("Database ORM public namespace is not initialized.");
+  }
+  return pub as OrmCollections;
+}
+
 async function seed() {
+  await getDb();
+  const orm = getOrm();
+
   const passwordHash = await bcrypt.hash("ChangeMe@123", 10);
 
   // 1. Branches (3 branches)
-  const centralBranch = await db.orm.public.Branch.upsert({
+  const centralBranch = await orm.Branch.upsert({
     conflictOn: ["code"],
     create: {
       id: id(),
@@ -36,7 +135,7 @@ async function seed() {
     },
   });
 
-  const northBranch = await db.orm.public.Branch.upsert({
+  const northBranch = await orm.Branch.upsert({
     conflictOn: ["code"],
     create: {
       id: id(),
@@ -56,7 +155,7 @@ async function seed() {
     },
   });
 
-  const westBranch = await db.orm.public.Branch.upsert({
+  const westBranch = await orm.Branch.upsert({
     conflictOn: ["code"],
     create: {
       id: id(),
@@ -76,8 +175,12 @@ async function seed() {
     },
   });
 
+  const centralBranchId = asString(centralBranch.id, "centralBranch.id");
+  const northBranchId = asString(northBranch.id, "northBranch.id");
+  const westBranchId = asString(westBranch.id, "westBranch.id");
+
   // 2. Specialties (4 specialties)
-  const cardiology = await db.orm.public.Specialty.upsert({
+  const cardiology = await orm.Specialty.upsert({
     conflictOn: ["code"],
     create: {
       id: id(),
@@ -93,7 +196,7 @@ async function seed() {
     },
   });
 
-  const pathology = await db.orm.public.Specialty.upsert({
+  const pathology = await orm.Specialty.upsert({
     conflictOn: ["code"],
     create: {
       id: id(),
@@ -108,7 +211,7 @@ async function seed() {
     },
   });
 
-  const radiology = await db.orm.public.Specialty.upsert({
+  const radiology = await orm.Specialty.upsert({
     conflictOn: ["code"],
     create: {
       id: id(),
@@ -123,7 +226,7 @@ async function seed() {
     },
   });
 
-  const generalMed = await db.orm.public.Specialty.upsert({
+  const generalMed = await orm.Specialty.upsert({
     conflictOn: ["code"],
     create: {
       id: id(),
@@ -139,19 +242,24 @@ async function seed() {
     },
   });
 
-  // 3. Users across all 5 roles (kept at the 7 seeded users)
+  const cardiologyId = asString(cardiology.id, "cardiology.id");
+  const pathologyId = asString(pathology.id, "pathology.id");
+  const radiologyId = asString(radiology.id, "radiology.id");
+  const generalMedId = asString(generalMed.id, "generalMed.id");
+
+  // 3. Users across all 5 roles
   async function ensureUser(input: {
     email: string;
     phone: string;
     fullName: string;
     role: "ADMIN" | "DOCTOR" | "RECEPTIONIST" | "LAB_TECH" | "PATIENT";
   }) {
-    const existing = await db.orm.public.User.where((u) =>
+    const existing = await orm.User.where((u) =>
       u.email.eq(input.email),
     ).first();
     if (existing) return existing;
 
-    return db.orm.public.User.create({
+    return orm.User.create({
       id: id(),
       email: input.email,
       phone: input.phone,
@@ -212,58 +320,69 @@ async function seed() {
     role: "PATIENT",
   });
 
+  const adminUserId = asString(adminUser.id, "adminUser.id");
+  const receptionistUserId = asString(
+    receptionistUser.id,
+    "receptionistUser.id",
+  );
+  const labTechUserId = asString(labTechUser.id, "labTechUser.id");
+  const doc1UserId = asString(doc1User.id, "doc1User.id");
+  const doc2UserId = asString(doc2User.id, "doc2User.id");
+  const patient1UserId = asString(patient1User.id, "patient1User.id");
+  const patient2UserId = asString(patient2User.id, "patient2User.id");
+
   // 4. Doctor & Patient Profiles
-  const doc1Profile = await db.orm.public.DoctorProfile.upsert({
+  const doc1Profile = await orm.DoctorProfile.upsert({
     conflictOn: ["userId"],
     create: {
       id: id(),
-      userId: doc1User.id,
-      branchId: centralBranch.id,
-      specialtyId: cardiology.id,
+      userId: doc1UserId,
+      branchId: centralBranchId,
+      specialtyId: cardiologyId,
       licenseNumber: "MED-IL-88412",
-      consultationFee: new BigNumber("120.00"),
+      consultationFee: new BigNumber("120.00") as never,
       slotMinutes: 20,
       bio: "Board-certified cardiologist focusing on preventive care and ECG diagnostics.",
       isAvailable: true,
       updatedAt: now(),
     },
     update: {
-      branchId: centralBranch.id,
-      specialtyId: cardiology.id,
-      consultationFee: new BigNumber("120.00"),
+      branchId: centralBranchId,
+      specialtyId: cardiologyId,
+      consultationFee: new BigNumber("120.00") as never,
       isAvailable: true,
       updatedAt: now(),
     },
   });
 
-  const doc2Profile = await db.orm.public.DoctorProfile.upsert({
+  const doc2Profile = await orm.DoctorProfile.upsert({
     conflictOn: ["userId"],
     create: {
       id: id(),
-      userId: doc2User.id,
-      branchId: northBranch.id,
-      specialtyId: pathology.id,
+      userId: doc2UserId,
+      branchId: northBranchId,
+      specialtyId: pathologyId,
       licenseNumber: "MED-IL-91045",
-      consultationFee: new BigNumber("95.00"),
+      consultationFee: new BigNumber("95.00") as never,
       slotMinutes: 15,
       bio: "Consultant pathologist overseeing clinical chemistry and diagnostic panels.",
       isAvailable: true,
       updatedAt: now(),
     },
     update: {
-      branchId: northBranch.id,
-      specialtyId: pathology.id,
-      consultationFee: new BigNumber("95.00"),
+      branchId: northBranchId,
+      specialtyId: pathologyId,
+      consultationFee: new BigNumber("95.00") as never,
       isAvailable: true,
       updatedAt: now(),
     },
   });
 
-  const patient1Profile = await db.orm.public.PatientProfile.upsert({
+  const patient1Profile = await orm.PatientProfile.upsert({
     conflictOn: ["userId"],
     create: {
       id: id(),
-      userId: patient1User.id,
+      userId: patient1UserId,
       medicalRecordNo: "MRN-2026-0001",
       dateOfBirth: new Date("1992-05-14T00:00:00.000Z"),
       gender: "Male",
@@ -278,11 +397,11 @@ async function seed() {
     },
   });
 
-  const patient2Profile = await db.orm.public.PatientProfile.upsert({
+  const patient2Profile = await orm.PatientProfile.upsert({
     conflictOn: ["userId"],
     create: {
       id: id(),
-      userId: patient2User.id,
+      userId: patient2UserId,
       medicalRecordNo: "MRN-2026-0002",
       dateOfBirth: new Date("1988-11-03T00:00:00.000Z"),
       gender: "Female",
@@ -297,7 +416,12 @@ async function seed() {
     },
   });
 
-  // 5. Services across categories (CONSULTATION, DIAGNOSTIC_TEST, IMAGING, HEALTH_PACKAGE)
+  const doc1ProfileId = asString(doc1Profile.id, "doc1Profile.id");
+  const doc2ProfileId = asString(doc2Profile.id, "doc2Profile.id");
+  const patient1ProfileId = asString(patient1Profile.id, "patient1Profile.id");
+  const patient2ProfileId = asString(patient2Profile.id, "patient2Profile.id");
+
+  // 5. Services
   async function ensureService(input: {
     branchId: string;
     specialtyId: string | null;
@@ -308,7 +432,7 @@ async function seed() {
     turnaroundHours: number;
     specimenType?: string;
   }) {
-    return db.orm.public.Service.upsert({
+    return orm.Service.upsert({
       conflictOn: ["code"],
       create: {
         id: id(),
@@ -317,7 +441,7 @@ async function seed() {
         code: input.code,
         name: input.name,
         category: input.category,
-        price: new BigNumber(input.price),
+        price: new BigNumber(input.price) as never,
         turnaroundHours: input.turnaroundHours,
         specimenType: input.specimenType ?? null,
         isActive: true,
@@ -328,7 +452,7 @@ async function seed() {
         specialtyId: input.specialtyId,
         name: input.name,
         category: input.category,
-        price: new BigNumber(input.price),
+        price: new BigNumber(input.price) as never,
         turnaroundHours: input.turnaroundHours,
         specimenType: input.specimenType ?? null,
         isActive: true,
@@ -338,8 +462,8 @@ async function seed() {
   }
 
   const consultService = await ensureService({
-    branchId: centralBranch.id,
-    specialtyId: cardiology.id,
+    branchId: centralBranchId,
+    specialtyId: cardiologyId,
     code: "SRV-CARD-CONS",
     name: "Cardiology Specialist Consultation",
     category: "CONSULTATION",
@@ -348,8 +472,8 @@ async function seed() {
   });
 
   const cbcService = await ensureService({
-    branchId: centralBranch.id,
-    specialtyId: pathology.id,
+    branchId: centralBranchId,
+    specialtyId: pathologyId,
     code: "SRV-LAB-CBC",
     name: "Complete Blood Count (CBC) Panel",
     category: "DIAGNOSTIC_TEST",
@@ -359,8 +483,8 @@ async function seed() {
   });
 
   const hba1cService = await ensureService({
-    branchId: centralBranch.id,
-    specialtyId: pathology.id,
+    branchId: centralBranchId,
+    specialtyId: pathologyId,
     code: "SRV-LAB-HBA1C",
     name: "HbA1c & Fasting Glucose Panel",
     category: "DIAGNOSTIC_TEST",
@@ -370,8 +494,8 @@ async function seed() {
   });
 
   const lipidService = await ensureService({
-    branchId: northBranch.id,
-    specialtyId: pathology.id,
+    branchId: northBranchId,
+    specialtyId: pathologyId,
     code: "SRV-LAB-LIPID",
     name: "Comprehensive Lipid & Metabolic Panel",
     category: "DIAGNOSTIC_TEST",
@@ -381,8 +505,8 @@ async function seed() {
   });
 
   const xrayService = await ensureService({
-    branchId: northBranch.id,
-    specialtyId: radiology.id,
+    branchId: northBranchId,
+    specialtyId: radiologyId,
     code: "SRV-IMG-XRAY",
     name: "Digital Chest X-Ray (PA View)",
     category: "IMAGING",
@@ -392,8 +516,8 @@ async function seed() {
   });
 
   const wellnessPackageService = await ensureService({
-    branchId: westBranch.id,
-    specialtyId: generalMed.id,
+    branchId: westBranchId,
+    specialtyId: generalMedId,
     code: "SRV-PKG-WELL",
     name: "Executive Preventive Wellness Checkup",
     category: "HEALTH_PACKAGE",
@@ -402,16 +526,26 @@ async function seed() {
     specimenType: "Blood + Urine + ECG",
   });
 
-  // 6. Appointments (6 appointments across statuses & branches)
+  const consultServiceId = asString(consultService.id, "consultService.id");
+  const cbcServiceId = asString(cbcService.id, "cbcService.id");
+  const hba1cServiceId = asString(hba1cService.id, "hba1cService.id");
+  const lipidServiceId = asString(lipidService.id, "lipidService.id");
+  const xrayServiceId = asString(xrayService.id, "xrayService.id");
+  const wellnessPackageCode = asString(
+    wellnessPackageService.code,
+    "wellnessPackageService.code",
+  );
+
+  // 6. Appointments
   async function ensureAppointment(
     bookingRef: string,
-    createInput: Parameters<typeof db.orm.public.Appointment.create>[0],
+    createInput: Record<string, unknown>,
   ) {
-    const existing = await db.orm.public.Appointment.where((a) =>
+    const existing = await orm.Appointment.where((a) =>
       a.bookingRef.eq(bookingRef),
     ).first();
     if (existing) return existing;
-    return db.orm.public.Appointment.create(createInput);
+    return orm.Appointment.create(createInput);
   }
 
   const slot1Start = new Date("2026-12-29T09:00:00.000Z");
@@ -419,13 +553,13 @@ async function seed() {
   const appt1 = await ensureAppointment("APT-2026-1001", {
     id: id(),
     bookingRef: "APT-2026-1001",
-    branchId: centralBranch.id,
-    patientId: patient1User.id,
-    doctorId: doc1Profile.id,
-    serviceId: consultService.id,
+    branchId: centralBranchId,
+    patientId: patient1UserId,
+    doctorId: doc1ProfileId,
+    serviceId: consultServiceId,
     slotStart: slot1Start,
     slotEnd: slot1End,
-    slotLockKey: `${centralBranch.id}:${doc1Profile.id}:${slot1Start.toISOString()}`,
+    slotLockKey: `${centralBranchId}:${doc1ProfileId}:${slot1Start.toISOString()}`,
     status: "CHECKED_IN",
     notes: "Routine blood pressure and ECG review",
     updatedAt: now(),
@@ -436,13 +570,13 @@ async function seed() {
   const appt2 = await ensureAppointment("APT-2026-1002", {
     id: id(),
     bookingRef: "APT-2026-1002",
-    branchId: centralBranch.id,
-    patientId: patient1User.id,
+    branchId: centralBranchId,
+    patientId: patient1UserId,
     doctorId: null,
-    serviceId: cbcService.id,
+    serviceId: cbcServiceId,
     slotStart: slot2Start,
     slotEnd: slot2End,
-    slotLockKey: `${centralBranch.id}:${cbcService.id}:${slot2Start.toISOString()}`,
+    slotLockKey: `${centralBranchId}:${cbcServiceId}:${slot2Start.toISOString()}`,
     status: "CONFIRMED",
     notes: "Morning fasting blood draw",
     updatedAt: now(),
@@ -453,13 +587,13 @@ async function seed() {
   const appt3 = await ensureAppointment("APT-2026-1003", {
     id: id(),
     bookingRef: "APT-2026-1003",
-    branchId: northBranch.id,
-    patientId: patient2User.id,
-    doctorId: doc2Profile.id,
-    serviceId: lipidService.id,
+    branchId: northBranchId,
+    patientId: patient2UserId,
+    doctorId: doc2ProfileId,
+    serviceId: lipidServiceId,
     slotStart: slot3Start,
     slotEnd: slot3End,
-    slotLockKey: `${northBranch.id}:${doc2Profile.id}:${slot3Start.toISOString()}`,
+    slotLockKey: `${northBranchId}:${doc2ProfileId}:${slot3Start.toISOString()}`,
     status: "COMPLETED",
     notes: "Annual lipid screening",
     updatedAt: now(),
@@ -470,13 +604,13 @@ async function seed() {
   const appt4 = await ensureAppointment("APT-2026-1004", {
     id: id(),
     bookingRef: "APT-2026-1004",
-    branchId: centralBranch.id,
-    patientId: patient2User.id,
-    doctorId: doc1Profile.id,
-    serviceId: consultService.id,
+    branchId: centralBranchId,
+    patientId: patient2UserId,
+    doctorId: doc1ProfileId,
+    serviceId: consultServiceId,
     slotStart: slot4Start,
     slotEnd: slot4End,
-    slotLockKey: `${centralBranch.id}:${doc1Profile.id}:${slot4Start.toISOString()}`,
+    slotLockKey: `${centralBranchId}:${doc1ProfileId}:${slot4Start.toISOString()}`,
     status: "IN_PROGRESS",
     notes: "Follow-up palpitation evaluation",
     updatedAt: now(),
@@ -487,13 +621,13 @@ async function seed() {
   const appt5 = await ensureAppointment("APT-2026-1005", {
     id: id(),
     bookingRef: "APT-2026-1005",
-    branchId: centralBranch.id,
-    patientId: patient1User.id,
+    branchId: centralBranchId,
+    patientId: patient1UserId,
     doctorId: null,
-    serviceId: hba1cService.id,
+    serviceId: hba1cServiceId,
     slotStart: slot5Start,
     slotEnd: slot5End,
-    slotLockKey: `${centralBranch.id}:${hba1cService.id}:${slot5Start.toISOString()}`,
+    slotLockKey: `${centralBranchId}:${hba1cServiceId}:${slot5Start.toISOString()}`,
     status: "PENDING",
     notes: "Quarterly glycemic control panel",
     updatedAt: now(),
@@ -504,19 +638,27 @@ async function seed() {
   const appt6 = await ensureAppointment("APT-2026-1006", {
     id: id(),
     bookingRef: "APT-2026-1006",
-    branchId: northBranch.id,
-    patientId: patient1User.id,
+    branchId: northBranchId,
+    patientId: patient1UserId,
     doctorId: null,
-    serviceId: xrayService.id,
+    serviceId: xrayServiceId,
     slotStart: slot6Start,
     slotEnd: slot6End,
-    slotLockKey: `${northBranch.id}:${xrayService.id}:${slot6Start.toISOString()}`,
+    slotLockKey: `${northBranchId}:${xrayServiceId}:${slot6Start.toISOString()}`,
     status: "CONFIRMED",
     notes: "Pre-clearance chest imaging",
     updatedAt: now(),
   });
 
-  // 7. Live Queue entries (4 queue tokens)
+  const appt1Id = asString(appt1.id, "appt1.id");
+  const appt2Id = asString(appt2.id, "appt2.id");
+  const appt3Id = asString(appt3.id, "appt3.id");
+  const appt4Id = asString(appt4.id, "appt4.id");
+  const appt5Id = asString(appt5.id, "appt5.id");
+  const appt1BookingRef = asString(appt1.bookingRef, "appt1.bookingRef");
+  const appt6BookingRef = asString(appt6.bookingRef, "appt6.bookingRef");
+
+  // 7. Live Queue entries
   async function ensureQueueEntry(input: {
     branchId: string;
     appointmentId: string;
@@ -527,12 +669,12 @@ async function seed() {
     calledAt?: Date | null;
     servedAt?: Date | null;
   }) {
-    const existing = await db.orm.public.Queue.where((q) =>
+    const existing = await orm.Queue.where((q) =>
       q.appointmentId.eq(input.appointmentId),
     ).first();
     if (existing) return existing;
 
-    return db.orm.public.Queue.create({
+    return orm.Queue.create({
       id: id(),
       branchId: input.branchId,
       appointmentId: input.appointmentId,
@@ -549,9 +691,9 @@ async function seed() {
   const queueDate = new Date("2026-12-29T00:00:00.000Z");
 
   await ensureQueueEntry({
-    branchId: centralBranch.id,
-    appointmentId: appt1.id,
-    doctorId: doc1Profile.id,
+    branchId: centralBranchId,
+    appointmentId: appt1Id,
+    doctorId: doc1ProfileId,
     queueDate,
     tokenNumber: 1,
     status: "CALLED",
@@ -559,9 +701,9 @@ async function seed() {
   });
 
   await ensureQueueEntry({
-    branchId: centralBranch.id,
-    appointmentId: appt4.id,
-    doctorId: doc1Profile.id,
+    branchId: centralBranchId,
+    appointmentId: appt4Id,
+    doctorId: doc1ProfileId,
     queueDate,
     tokenNumber: 2,
     status: "IN_ROOM",
@@ -569,8 +711,8 @@ async function seed() {
   });
 
   await ensureQueueEntry({
-    branchId: centralBranch.id,
-    appointmentId: appt2.id,
+    branchId: centralBranchId,
+    appointmentId: appt2Id,
     doctorId: null,
     queueDate,
     tokenNumber: 3,
@@ -578,15 +720,15 @@ async function seed() {
   });
 
   await ensureQueueEntry({
-    branchId: centralBranch.id,
-    appointmentId: appt5.id,
+    branchId: centralBranchId,
+    appointmentId: appt5Id,
     doctorId: null,
     queueDate,
     tokenNumber: 4,
     status: "WAITING",
   });
 
-  // 8. Lab Samples (3 samples across statuses)
+  // 8. Lab Samples
   async function ensureLabSample(input: {
     sampleCode: string;
     branchId: string;
@@ -605,12 +747,12 @@ async function seed() {
     receivedAt?: Date | null;
     completedAt?: Date | null;
   }) {
-    const existing = await db.orm.public.LabSample.where((s) =>
+    const existing = await orm.LabSample.where((s) =>
       s.sampleCode.eq(input.sampleCode),
     ).first();
     if (existing) return existing;
 
-    return db.orm.public.LabSample.create({
+    return orm.LabSample.create({
       id: id(),
       sampleCode: input.sampleCode,
       branchId: input.branchId,
@@ -628,11 +770,11 @@ async function seed() {
 
   const sample1 = await ensureLabSample({
     sampleCode: "SMP-2026-5001",
-    branchId: northBranch.id,
-    appointmentId: appt3.id,
-    patientId: patient2Profile.id,
-    serviceId: lipidService.id,
-    collectedById: labTechUser.id,
+    branchId: northBranchId,
+    appointmentId: appt3Id,
+    patientId: patient2ProfileId,
+    serviceId: lipidServiceId,
+    collectedById: labTechUserId,
     sampleType: "Serum",
     status: "COMPLETED",
     receivedAt: new Date("2026-12-29T11:20:00.000Z"),
@@ -641,11 +783,11 @@ async function seed() {
 
   const sample2 = await ensureLabSample({
     sampleCode: "SMP-2026-5002",
-    branchId: centralBranch.id,
-    appointmentId: appt2.id,
-    patientId: patient1Profile.id,
-    serviceId: cbcService.id,
-    collectedById: labTechUser.id,
+    branchId: centralBranchId,
+    appointmentId: appt2Id,
+    patientId: patient1ProfileId,
+    serviceId: cbcServiceId,
+    collectedById: labTechUserId,
     sampleType: "EDTA Whole Blood",
     status: "PROCESSING",
     receivedAt: new Date("2026-12-29T10:25:00.000Z"),
@@ -653,17 +795,22 @@ async function seed() {
 
   await ensureLabSample({
     sampleCode: "SMP-2026-5003",
-    branchId: centralBranch.id,
-    appointmentId: appt5.id,
-    patientId: patient1Profile.id,
-    serviceId: hba1cService.id,
-    collectedById: labTechUser.id,
+    branchId: centralBranchId,
+    appointmentId: appt5Id,
+    patientId: patient1ProfileId,
+    serviceId: hba1cServiceId,
+    collectedById: labTechUserId,
     sampleType: "Whole Blood",
     status: "RECEIVED",
     receivedAt: new Date("2026-12-29T13:10:00.000Z"),
   });
 
-  // 9. Reports (2 reports: PUBLISHED & PENDING_REVIEW)
+  const sample1Id = asString(sample1.id, "sample1.id");
+  const sample2Id = asString(sample2.id, "sample2.id");
+  const sample2Code = asString(sample2.sampleCode, "sample2.sampleCode");
+  const sample2Status = asString(sample2.status, "sample2.status");
+
+  // 9. Reports
   async function ensureReport(input: {
     reportNumber: string;
     labSampleId: string;
@@ -671,16 +818,16 @@ async function seed() {
     verifiedById: string | null;
     status: "DRAFT" | "PENDING_REVIEW" | "VERIFIED" | "PUBLISHED";
     findings: string;
-    resultData: Record<string, unknown>;
+    resultData: JsonObject;
     verifiedAt?: Date | null;
     publishedAt?: Date | null;
   }) {
-    const existing = await db.orm.public.Report.where((r) =>
+    const existing = await orm.Report.where((r) =>
       r.reportNumber.eq(input.reportNumber),
     ).first();
     if (existing) return existing;
 
-    return db.orm.public.Report.create({
+    return orm.Report.create({
       id: id(),
       reportNumber: input.reportNumber,
       labSampleId: input.labSampleId,
@@ -697,9 +844,9 @@ async function seed() {
 
   await ensureReport({
     reportNumber: "RPT-2026-9001",
-    labSampleId: sample1.id,
-    patientId: patient2Profile.id,
-    verifiedById: doc2User.id,
+    labSampleId: sample1Id,
+    patientId: patient2ProfileId,
+    verifiedById: doc2UserId,
     status: "PUBLISHED",
     findings:
       "Total cholesterol and triglycerides within normal reference range.",
@@ -715,8 +862,8 @@ async function seed() {
 
   await ensureReport({
     reportNumber: "RPT-2026-9002",
-    labSampleId: sample2.id,
-    patientId: patient1Profile.id,
+    labSampleId: sample2Id,
+    patientId: patient1ProfileId,
     verifiedById: null,
     status: "PENDING_REVIEW",
     findings: "Hemoglobin and white blood cell counts preliminary check.",
@@ -727,7 +874,7 @@ async function seed() {
     },
   });
 
-  // 10. Payments (4 invoices across statuses)
+  // 10. Payments
   async function ensurePayment(input: {
     invoiceNumber: string;
     branchId: string;
@@ -739,19 +886,19 @@ async function seed() {
     status: "PENDING" | "PARTIAL" | "PAID" | "REFUNDED" | "FAILED";
     paidAt?: Date | null;
   }) {
-    const existing = await db.orm.public.Payment.where((p) =>
+    const existing = await orm.Payment.where((p) =>
       p.invoiceNumber.eq(input.invoiceNumber),
     ).first();
     if (existing) return existing;
 
-    return db.orm.public.Payment.create({
+    return orm.Payment.create({
       id: id(),
       invoiceNumber: input.invoiceNumber,
       branchId: input.branchId,
       appointmentId: input.appointmentId,
       patientId: input.patientId,
-      amount: new BigNumber(input.amount),
-      paidAmount: new BigNumber(input.paidAmount),
+      amount: new BigNumber(input.amount) as never,
+      paidAmount: new BigNumber(input.paidAmount) as never,
       currency: "USD",
       method: input.method,
       status: input.status,
@@ -762,9 +909,9 @@ async function seed() {
 
   await ensurePayment({
     invoiceNumber: "INV-2026-3001",
-    branchId: centralBranch.id,
-    appointmentId: appt1.id,
-    patientId: patient1Profile.id,
+    branchId: centralBranchId,
+    appointmentId: appt1Id,
+    patientId: patient1ProfileId,
     amount: "120.00",
     paidAmount: "120.00",
     method: "CARD",
@@ -774,9 +921,9 @@ async function seed() {
 
   await ensurePayment({
     invoiceNumber: "INV-2026-3002",
-    branchId: northBranch.id,
-    appointmentId: appt3.id,
-    patientId: patient2Profile.id,
+    branchId: northBranchId,
+    appointmentId: appt3Id,
+    patientId: patient2ProfileId,
     amount: "75.00",
     paidAmount: "75.00",
     method: "CASH",
@@ -786,9 +933,9 @@ async function seed() {
 
   await ensurePayment({
     invoiceNumber: "INV-2026-3003",
-    branchId: centralBranch.id,
-    appointmentId: appt2.id,
-    patientId: patient1Profile.id,
+    branchId: centralBranchId,
+    appointmentId: appt2Id,
+    patientId: patient1ProfileId,
     amount: "45.00",
     paidAmount: "20.00",
     method: "CARD",
@@ -797,9 +944,9 @@ async function seed() {
 
   await ensurePayment({
     invoiceNumber: "INV-2026-3004",
-    branchId: centralBranch.id,
-    appointmentId: appt5.id,
-    patientId: patient1Profile.id,
+    branchId: centralBranchId,
+    appointmentId: appt5Id,
+    patientId: patient1ProfileId,
     amount: "55.00",
     paidAmount: "0.00",
     method: null,
@@ -814,12 +961,12 @@ async function seed() {
     message: string;
     isRead: boolean;
   }) {
-    const existingList = await db.orm.public.Notification.where((n) =>
+    const existingList = await orm.Notification.where((n) =>
       n.userId.eq(input.userId),
     ).all();
     if (existingList.some((n) => n.title === input.title)) return;
 
-    await db.orm.public.Notification.create({
+    await orm.Notification.create({
       id: id(),
       userId: input.userId,
       channel: input.channel,
@@ -831,7 +978,7 @@ async function seed() {
   }
 
   await ensureNotification({
-    userId: patient1User.id,
+    userId: patient1UserId,
     channel: "IN_APP",
     title: "Queue Token #1 Called",
     message:
@@ -840,7 +987,7 @@ async function seed() {
   });
 
   await ensureNotification({
-    userId: patient1User.id,
+    userId: patient1UserId,
     channel: "EMAIL",
     title: "CBC Specimen Received by Lab",
     message: "Sample SMP-2026-5002 has entered processing at MedPulse Central.",
@@ -848,7 +995,7 @@ async function seed() {
   });
 
   await ensureNotification({
-    userId: patient2User.id,
+    userId: patient2UserId,
     channel: "IN_APP",
     title: "Lab Report RPT-2026-9001 Published",
     message: "Your lipid panel report has been verified and published.",
@@ -856,32 +1003,32 @@ async function seed() {
   });
 
   // 12. AuditLogs
-  await db.orm.public.AuditLog.create({
+  await orm.AuditLog.create({
     id: id(),
-    actorId: receptionistUser.id,
+    actorId: receptionistUserId,
     action: "CHECK_IN_APPOINTMENT",
     entityType: "Appointment",
-    entityId: appt1.id,
-    metadata: { bookingRef: appt1.bookingRef, tokenNumber: 1 },
+    entityId: appt1Id,
+    metadata: { bookingRef: appt1BookingRef, tokenNumber: 1 },
     ipAddress: "127.0.0.1",
   });
 
-  await db.orm.public.AuditLog.create({
+  await orm.AuditLog.create({
     id: id(),
-    actorId: labTechUser.id,
+    actorId: labTechUserId,
     action: "RECEIVE_LAB_SAMPLE",
     entityType: "LabSample",
-    entityId: sample2.id,
-    metadata: { sampleCode: sample2.sampleCode, status: sample2.status },
+    entityId: sample2Id,
+    metadata: { sampleCode: sample2Code, status: sample2Status },
     ipAddress: "127.0.0.1",
   });
 
-  await db.orm.public.AuditLog.create({
+  await orm.AuditLog.create({
     id: id(),
-    actorId: doc2User.id,
+    actorId: doc2UserId,
     action: "PUBLISH_REPORT",
     entityType: "Report",
-    entityId: sample1.id,
+    entityId: sample1Id,
     metadata: { reportNumber: "RPT-2026-9001" },
     ipAddress: "127.0.0.1",
   });
@@ -890,10 +1037,11 @@ async function seed() {
     "Seed completed successfully with multi-branch & multi-entity dummy data. Admin:",
     adminUser.email,
     "Wellness package:",
-    wellnessPackageService.code,
+    wellnessPackageCode,
     "Imaging appt:",
-    appt6.bookingRef,
+    appt6BookingRef,
   );
+  void adminUserId;
 }
 
 seed()
@@ -902,5 +1050,6 @@ seed()
     process.exitCode = 1;
   })
   .finally(async () => {
-    await db.close?.();
+    const closeFn = (db as unknown as { close?: () => Promise<void> }).close;
+    await closeFn?.();
   });

@@ -26,6 +26,14 @@ interface TopbarProps {
   onLogout?: () => void;
 }
 
+interface TriggerProps {
+  asChild?: boolean;
+  children?: React.ReactNode;
+}
+
+const TypedDropdownMenuTrigger =
+  DropdownMenuTrigger as unknown as React.ComponentType<TriggerProps>;
+
 export function Topbar({
   title = "Dashboard",
   userName = "Guest User",
@@ -105,7 +113,7 @@ export function Topbar({
 
         {/* Profile Dropdown */}
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
+          <TypedDropdownMenuTrigger asChild>
             <Button
               variant="ghost"
               className="flex items-center gap-2.5 rounded-full pl-1.5 pr-2.5"
@@ -124,7 +132,7 @@ export function Topbar({
                 </p>
               </div>
             </Button>
-          </DropdownMenuTrigger>
+          </TypedDropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuLabel className="space-y-1">
               <p className="text-xs font-semibold">{userName}</p>

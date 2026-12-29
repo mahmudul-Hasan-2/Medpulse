@@ -69,9 +69,10 @@ export class AuthService {
       throw ApiError.conflict("An account with this email already exists");
     }
 
-    if (input.phone) {
+    const normalizedPhone = input.phone?.trim();
+    if (normalizedPhone) {
       const existingByPhone = await db.orm.public.User.where((u) =>
-        u.phone.eq(input.phone.trim()),
+        u.phone.eq(normalizedPhone),
       ).first();
 
       if (existingByPhone) {
@@ -88,7 +89,7 @@ export class AuthService {
     const createdUser = await db.orm.public.User.create({
       id: crypto.randomUUID(),
       email: normalizedEmail,
-      phone: input.phone?.trim() ?? null,
+      phone: normalizedPhone ?? null,
       passwordHash,
       fullName: input.fullName.trim(),
       role,
@@ -149,27 +150,18 @@ export class AuthService {
     let activeUser = user;
 
     try {
-      const userModel = db.orm.public.User as unknown as {
-        where?: (fn: (u: typeof user) => unknown) => {
-          update?: (data: Record<string, unknown>) => Promise<(typeof user)[]>;
-        };
-      };
-      const updatedList = await userModel
-        .where?.((u) => u.id.eq(user.id))
-        ?.update?.({
-          lastLoginAt: now,
-          updatedAt: now,
-        });
+      const updated = await db.orm.public.User.where((u) =>
+        u.id.eq(user.id),
+      ).updateFirst({
+        lastLoginAt: now,
+        updatedAt: now,
+      });
 
-      if (Array.isArray(updatedList) && updatedList[0]) {
-        activeUser = updatedList[0];
-      } else {
-        activeUser = {
-          ...user,
-          lastLoginAt: now,
-          updatedAt: now,
-        };
-      }
+      activeUser = updated ?? {
+        ...user,
+        lastLoginAt: now,
+        updatedAt: now,
+      };
     } catch {
       activeUser = {
         ...user,

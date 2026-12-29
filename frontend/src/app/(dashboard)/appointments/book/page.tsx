@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
@@ -58,7 +58,7 @@ const STEPS = [
   { id: 4, label: "Confirm", icon: CheckCircle2 },
 ];
 
-export default function BookAppointmentPage() {
+function BookAppointmentContent() {
   const searchParams = useSearchParams();
 
   const [step, setStep] = useState(1);
@@ -123,8 +123,9 @@ export default function BookAppointmentPage() {
       .catch(() => setSlots([]));
   }, [doctorId, date]);
 
-  const branchServices = services.filter(
-    (s) => !s.branchId || s.branchId === branchId,
+  const branchServices = useMemo(
+    () => services.filter((s) => !s.branchId || s.branchId === branchId),
+    [services, branchId],
   );
 
   // Auto-select first available service for the branch if none is currently valid
@@ -132,7 +133,7 @@ export default function BookAppointmentPage() {
     if (branchServices.length > 0 && !serviceId) {
       setServiceId(branchServices[0].id);
     }
-  }, [branchId, services, serviceId]);
+  }, [branchServices, serviceId]);
 
   async function handleConfirmBooking() {
     setErrorMsg(null);
@@ -535,5 +536,19 @@ export default function BookAppointmentPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function BookAppointmentPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-3xl p-6 text-sm text-muted-foreground">
+          Loading booking form...
+        </div>
+      }
+    >
+      <BookAppointmentContent />
+    </Suspense>
   );
 }

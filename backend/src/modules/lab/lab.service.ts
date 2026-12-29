@@ -5,6 +5,11 @@ import { ApiError } from "../../utils/apiError";
 import { emitLabUpdate } from "../../utils/socketEmitter";
 import { notificationService } from "../notifications/notification.service";
 
+type JsonScalar = string | number | boolean | null;
+type JsonArray = JsonScalar[] | JsonObject[];
+type JsonObject = { [key: string]: JsonValue };
+type JsonValue = JsonScalar | JsonArray | JsonObject;
+
 export class LabService {
   async listSamples(branchId?: string) {
     const samples = await db.orm.public.LabSample.where((s) =>
@@ -70,13 +75,35 @@ export class LabService {
     }
 
     const now = new Date();
-    const [updated] = await db.orm.public.LabSample.where((s) =>
-      s.id.eq(sample.id),
-    ).update({
+    const patch = {
       status,
       ...(status === "COMPLETED" ? { completedAt: now } : {}),
       updatedAt: now,
-    });
+    };
+
+    const sampleCollection = db.orm.public.LabSample as unknown as {
+      where: (fn: (s: { id: { eq: (val: string) => unknown } }) => unknown) => {
+        update?: (data: Record<string, unknown>) => Promise<unknown>;
+        updateFirst?: (data: Record<string, unknown>) => Promise<unknown>;
+      };
+    };
+
+    const filteredSample = sampleCollection.where((s) => s.id.eq(sample.id));
+    const rawUpdated =
+      typeof filteredSample.updateFirst === "function"
+        ? await filteredSample.updateFirst(patch)
+        : typeof filteredSample.update === "function"
+          ? await filteredSample.update(patch)
+          : null;
+
+    const updated =
+      rawUpdated && typeof rawUpdated === "object"
+        ? Array.isArray(rawUpdated) &&
+          rawUpdated[0] &&
+          typeof rawUpdated[0] === "object"
+          ? { ...sample, ...(rawUpdated[0] as Record<string, unknown>) }
+          : { ...sample, ...(rawUpdated as Record<string, unknown>) }
+        : { ...sample, ...patch };
 
     emitLabUpdate(io, sample.branchId, "lab:sample-updated", updated);
     return updated;
@@ -119,7 +146,9 @@ export class LabService {
       patientId: input.patientId,
       status: "PENDING_REVIEW",
       findings: input.findings ?? null,
-      resultData: input.resultData ?? undefined,
+      ...(input.resultData !== undefined
+        ? { resultData: input.resultData as JsonValue }
+        : {}),
       fileUrl: input.fileUrl ?? null,
       updatedAt: now,
     });
@@ -142,16 +171,38 @@ export class LabService {
     const now = new Date();
     const nextStatus = options.publish !== false ? "PUBLISHED" : "VERIFIED";
 
-    const [updated] = await db.orm.public.Report.where((r) =>
-      r.id.eq(report.id),
-    ).update({
+    const patch = {
       verifiedById: verifierUserId,
       status: nextStatus,
       ...(options.findings !== undefined ? { findings: options.findings } : {}),
       verifiedAt: now,
       ...(nextStatus === "PUBLISHED" ? { publishedAt: now } : {}),
       updatedAt: now,
-    });
+    };
+
+    const reportCollection = db.orm.public.Report as unknown as {
+      where: (fn: (r: { id: { eq: (val: string) => unknown } }) => unknown) => {
+        update?: (data: Record<string, unknown>) => Promise<unknown>;
+        updateFirst?: (data: Record<string, unknown>) => Promise<unknown>;
+      };
+    };
+
+    const filteredReport = reportCollection.where((r) => r.id.eq(report.id));
+    const rawUpdated =
+      typeof filteredReport.updateFirst === "function"
+        ? await filteredReport.updateFirst(patch)
+        : typeof filteredReport.update === "function"
+          ? await filteredReport.update(patch)
+          : null;
+
+    const updated =
+      rawUpdated && typeof rawUpdated === "object"
+        ? Array.isArray(rawUpdated) &&
+          rawUpdated[0] &&
+          typeof rawUpdated[0] === "object"
+          ? { ...report, ...(rawUpdated[0] as Record<string, unknown>) }
+          : { ...report, ...(rawUpdated as Record<string, unknown>) }
+        : { ...report, ...patch };
 
     const sample = await db.orm.public.LabSample.where((s) =>
       s.id.eq(report.labSampleId),

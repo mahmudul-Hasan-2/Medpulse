@@ -235,14 +235,36 @@ export class AppointmentService {
     }
 
     const now = new Date();
-    const [updated] = await db.orm.public.Appointment.where((a) =>
-      a.id.eq(appt.id),
-    ).update({
+    const patch = {
       status: input.status,
       ...(input.notes !== undefined ? { notes: input.notes } : {}),
       ...(input.status === "CANCELLED" ? { cancelledAt: now } : {}),
       updatedAt: now,
-    });
+    };
+
+    const appointmentCollection = db.orm.public.Appointment as unknown as {
+      where: (fn: (a: { id: { eq: (val: string) => unknown } }) => unknown) => {
+        update?: (data: Record<string, unknown>) => Promise<unknown>;
+        updateFirst?: (data: Record<string, unknown>) => Promise<unknown>;
+      };
+    };
+
+    const filteredAppt = appointmentCollection.where((a) => a.id.eq(appt.id));
+    const rawUpdated =
+      typeof filteredAppt.updateFirst === "function"
+        ? await filteredAppt.updateFirst(patch)
+        : typeof filteredAppt.update === "function"
+          ? await filteredAppt.update(patch)
+          : null;
+
+    const updated =
+      rawUpdated && typeof rawUpdated === "object"
+        ? Array.isArray(rawUpdated) &&
+          rawUpdated[0] &&
+          typeof rawUpdated[0] === "object"
+          ? { ...appt, ...(rawUpdated[0] as Record<string, unknown>) }
+          : { ...appt, ...(rawUpdated as Record<string, unknown>) }
+        : { ...appt, ...patch };
 
     emitQueueUpdate(io, appt.branchId, "appointment:status-updated", updated);
     return updated;

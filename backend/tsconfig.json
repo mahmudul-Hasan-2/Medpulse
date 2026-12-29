@@ -1,10 +1,11 @@
 {
   "compilerOptions": {
-    "module": "preserve",
-    "target": "esnext",
-    "types": [
-      "node"
-    ],
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "target": "es2022",
+    "types": ["node"],
     "sourceMap": true,
     "declaration": true,
     "declarationMap": true,
@@ -12,16 +13,13 @@
     "exactOptionalPropertyTypes": true,
     "strict": true,
     "jsx": "react-jsx",
-    "verbatimModuleSyntax": true,
+    "verbatimModuleSyntax": false,
     "isolatedModules": true,
     "noUncheckedSideEffectImports": true,
     "moduleDetection": "force",
     "skipLibCheck": true,
-    "moduleResolution": "bundler",
     "resolveJsonModule": true
   },
-  "exclude": [
-    "node_modules",
-    "migrations"
-  ]
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "migrations", "dist", "prisma.config.ts"]
 }

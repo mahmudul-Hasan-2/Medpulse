@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Clock, Users, Activity, Radio, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -42,27 +42,27 @@ export default function LiveQueuePage() {
       .catch(() => setBranches([]));
   }, []);
 
-  async function fetchQueue(targetBranchId: string) {
+  const fetchQueue = useCallback(async (targetBranchId: string) => {
     if (!targetBranchId) return;
     setLoading(true);
     try {
       const res = await api.get(`/queue/branch/${targetBranchId}`);
       const items = (res.data?.data ?? []) as QueueEntry[];
       setQueue(items);
-      if (myTokenNumber === null && items[0]) {
-        setMyTokenNumber(items[0].tokenNumber);
-      }
+      setMyTokenNumber((prev) =>
+        prev === null && items[0] ? items[0].tokenNumber : prev,
+      );
     } catch {
       setQueue([]);
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     if (!branchId) return;
-    fetchQueue(branchId);
-  }, [branchId]);
+    void fetchQueue(branchId);
+  }, [branchId, fetchQueue]);
 
   // Real-time Socket.io subscription
   useEffect(() => {
@@ -159,7 +159,7 @@ export default function LiveQueuePage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => fetchQueue(branchId)}
+            onClick={() => void fetchQueue(branchId)}
             disabled={loading}
             className="gap-1.5"
           >

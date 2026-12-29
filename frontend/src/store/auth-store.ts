@@ -9,11 +9,18 @@ import {
 } from "@/lib/api";
 import { deleteCookie, getCookie, setCookie } from "@/lib/cookies";
 
+export type UserRole =
+  | "PATIENT"
+  | "DOCTOR"
+  | "RECEPTIONIST"
+  | "LAB_TECH"
+  | "ADMIN";
+
 export interface AuthUser {
   id: string;
   email: string;
   fullName: string;
-  role: "PATIENT" | "DOCTOR" | "RECEPTIONIST" | "LAB_TECH" | "ADMIN";
+  role: UserRole;
 }
 
 interface AuthState {

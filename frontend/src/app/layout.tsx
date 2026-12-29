@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
-// @ts-expect-error Next.js loads this stylesheet at runtime; it has no TypeScript module exports.
 import "./globals.css";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 
