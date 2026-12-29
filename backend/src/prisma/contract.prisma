@@ -1,0 +1,364 @@
+// use prisma-8
+capabilities {
+  +postgres16
+  +postgresDriver
+}
+
+native_enum UserRole {
+  PATIENT = "PATIENT"
+  DOCTOR = "DOCTOR"
+  RECEPTIONIST = "RECEPTIONIST"
+  LAB_TECH = "LAB_TECH"
+  ADMIN = "ADMIN"
+}
+
+native_enum ServiceCategory {
+  CONSULTATION = "CONSULTATION"
+  DIAGNOSTIC_TEST = "DIAGNOSTIC_TEST"
+  IMAGING = "IMAGING"
+  HEALTH_PACKAGE = "HEALTH_PACKAGE"
+}
+
+native_enum AppointmentStatus {
+  PENDING = "PENDING"
+  CONFIRMED = "CONFIRMED"
+  CHECKED_IN = "CHECKED_IN"
+  IN_PROGRESS = "IN_PROGRESS"
+  COMPLETED = "COMPLETED"
+  CANCELLED = "CANCELLED"
+  NO_SHOW = "NO_SHOW"
+}
+
+native_enum QueueStatus {
+  WAITING = "WAITING"
+  CALLED = "CALLED"
+  IN_ROOM = "IN_ROOM"
+  SERVED = "SERVED"
+  SKIPPED = "SKIPPED"
+}
+
+native_enum SampleStatus {
+  COLLECTED = "COLLECTED"
+  IN_TRANSIT = "IN_TRANSIT"
+  RECEIVED = "RECEIVED"
+  PROCESSING = "PROCESSING"
+  COMPLETED = "COMPLETED"
+  REJECTED = "REJECTED"
+}
+
+native_enum ReportStatus {
+  DRAFT = "DRAFT"
+  PENDING_REVIEW = "PENDING_REVIEW"
+  VERIFIED = "VERIFIED"
+  PUBLISHED = "PUBLISHED"
+}
+
+native_enum PaymentStatus {
+  PENDING = "PENDING"
+  PARTIAL = "PARTIAL"
+  PAID = "PAID"
+  REFUNDED = "REFUNDED"
+  FAILED = "FAILED"
+}
+
+native_enum NotificationChannel {
+  IN_APP = "IN_APP"
+  EMAIL = "EMAIL"
+  SMS = "SMS"
+}
+
+model User {
+  id                    String            @id @onCreate(uuid())
+  email                 String            @unique
+  phone                 String?           @unique
+  passwordHash          String
+  fullName              String
+  role                  pg.enum(UserRole)
+  isActive              Boolean           @default(true)
+  lastLoginAt           DateTime?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @onCreate(now()) @onUpdate(now())
+  deletedAt             DateTime?
+
+  doctorProfile         DoctorProfile?
+  patientProfile        PatientProfile?
+  appointmentsAsPatient Appointment[]     @relation("PatientAppointments")
+  notifications         Notification[]
+  auditLogs             AuditLog[]        @relation("ActorAuditLogs")
+  verifiedReports       Report[]          @relation("VerifiedReports")
+  collectedSamples      LabSample[]       @relation("CollectedSamples")
+
+  @@index([role, isActive])
+  @@index([deletedAt])
+}
+
+model Branch {
+  id           String          @id @onCreate(uuid())
+  code         String          @unique
+  name         String
+  address      String
+  city         String
+  phone        String
+  email        String?
+  isActive     Boolean         @default(true)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @onCreate(now()) @onUpdate(now())
+  deletedAt    DateTime?
+
+  doctors      DoctorProfile[]
+  services     Service[]
+  appointments Appointment[]
+  queues       Queue[]
+  labSamples   LabSample[]
+  payments     Payment[]
+
+  @@index([city, isActive])
+  @@index([deletedAt])
+}
+
+model Specialty {
+  id          String          @id @onCreate(uuid())
+  code        String          @unique
+  name        String
+  description String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @onCreate(now()) @onUpdate(now())
+  deletedAt   DateTime?
+
+  doctors     DoctorProfile[]
+  services    Service[]
+
+  @@index([deletedAt])
+}
+
+model DoctorProfile {
+  id              String        @id @onCreate(uuid())
+  userId          String        @unique
+  branchId        String
+  specialtyId     String
+  licenseNumber   String        @unique
+  consultationFee Decimal
+  slotMinutes     Int           @default(20)
+  bio             String?
+  isAvailable     Boolean       @default(true)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @onCreate(now()) @onUpdate(now())
+  deletedAt       DateTime?
+
+  user            User          @relation(fields: [userId], references: [id])
+  branch          Branch        @relation(fields: [branchId], references: [id])
+  specialty       Specialty     @relation(fields: [specialtyId], references: [id])
+  appointments    Appointment[] @relation("DoctorAppointments")
+  queues          Queue[]
+
+  @@index([branchId, specialtyId])
+  @@index([deletedAt])
+}
+
+model PatientProfile {
+  id               String      @id @onCreate(uuid())
+  userId           String      @unique
+  medicalRecordNo  String      @unique
+  dateOfBirth      DateTime
+  gender           String
+  bloodGroup       String?
+  emergencyContact String?
+  allergies        String?
+  address          String?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @onCreate(now()) @onUpdate(now())
+  deletedAt        DateTime?
+
+  user             User        @relation(fields: [userId], references: [id])
+  labSamples       LabSample[]
+  reports          Report[]
+  payments         Payment[]
+
+  @@index([medicalRecordNo])
+  @@index([deletedAt])
+}
+
+model Service {
+  id              String                   @id @onCreate(uuid())
+  branchId        String
+  specialtyId     String?
+  code            String                   @unique
+  name            String
+  category        pg.enum(ServiceCategory)
+  price           Decimal
+  turnaroundHours Int?
+  specimenType    String?
+  isActive        Boolean                  @default(true)
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @onCreate(now()) @onUpdate(now())
+  deletedAt       DateTime?
+
+  branch          Branch                   @relation(fields: [branchId], references: [id])
+  specialty       Specialty?               @relation(fields: [specialtyId], references: [id])
+  appointments    Appointment[]
+  labSamples      LabSample[]
+
+  @@index([branchId, category, isActive])
+  @@index([deletedAt])
+}
+
+model Appointment {
+  id          String                     @id @onCreate(uuid())
+  bookingRef  String                     @unique
+  branchId    String
+  patientId   String
+  doctorId    String?
+  serviceId   String
+  slotStart   DateTime
+  slotEnd     DateTime
+  slotLockKey String?                    @unique
+  status      pg.enum(AppointmentStatus) @default("PENDING")
+  notes       String?
+  createdAt   DateTime                   @default(now())
+  updatedAt   DateTime                   @onCreate(now()) @onUpdate(now())
+  deletedAt   DateTime?
+
+  branch      Branch                     @relation(fields: [branchId], references: [id])
+  patient     User                       @relation("PatientAppointments", fields: [patientId], references: [id])
+  doctor      DoctorProfile?             @relation("DoctorAppointments", fields: [doctorId], references: [id])
+  service     Service                    @relation(fields: [serviceId], references: [id])
+  queueEntry  Queue?
+  labSample   LabSample?
+  payment     Payment?
+
+  @@unique([doctorId, slotStart])
+  @@unique([branchId, serviceId, slotStart])
+  @@index([branchId, slotStart, status])
+  @@index([patientId, slotStart])
+  @@index([deletedAt])
+}
+
+model Queue {
+  id            String               @id @onCreate(uuid())
+  branchId      String
+  appointmentId String               @unique
+  doctorId      String?
+  queueDate     DateTime
+  tokenNumber   Int
+  status        pg.enum(QueueStatus) @default("WAITING")
+  calledAt      DateTime?
+  servedAt      DateTime?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @onCreate(now()) @onUpdate(now())
+
+  branch        Branch               @relation(fields: [branchId], references: [id])
+  appointment   Appointment          @relation(fields: [appointmentId], references: [id])
+  doctor        DoctorProfile?       @relation(fields: [doctorId], references: [id])
+
+  @@unique([branchId, queueDate, tokenNumber])
+  @@index([branchId, queueDate, status])
+}
+
+model LabSample {
+  id            String                @id @onCreate(uuid())
+  sampleCode    String                @unique
+  branchId      String
+  appointmentId String                @unique
+  patientId     String
+  serviceId     String
+  collectedById String?
+  sampleType    String
+  status        pg.enum(SampleStatus) @default("COLLECTED")
+  collectedAt   DateTime              @default(now())
+  receivedAt    DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @onCreate(now()) @onUpdate(now())
+  deletedAt     DateTime?
+
+  branch        Branch                @relation(fields: [branchId], references: [id])
+  appointment   Appointment           @relation(fields: [appointmentId], references: [id])
+  patient       PatientProfile        @relation(fields: [patientId], references: [id])
+  service       Service               @relation(fields: [serviceId], references: [id])
+  collectedBy   User?                 @relation("CollectedSamples", fields: [collectedById], references: [id])
+  report        Report?
+
+  @@index([branchId, status])
+  @@index([patientId])
+  @@index([deletedAt])
+}
+
+model Report {
+  id           String                @id @onCreate(uuid())
+  reportNumber String                @unique
+  labSampleId  String                @unique
+  patientId    String
+  verifiedById String?
+  status       pg.enum(ReportStatus) @default("DRAFT")
+  findings     String?
+  resultData   Jsonb?
+  fileUrl      String?
+  verifiedAt   DateTime?
+  publishedAt  DateTime?
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @onCreate(now()) @onUpdate(now())
+  deletedAt    DateTime?
+
+  labSample    LabSample             @relation(fields: [labSampleId], references: [id])
+  patient      PatientProfile        @relation(fields: [patientId], references: [id])
+  verifiedBy   User?                 @relation("VerifiedReports", fields: [verifiedById], references: [id])
+
+  @@index([patientId, status])
+  @@index([deletedAt])
+}
+
+model Payment {
+  id            String                 @id @onCreate(uuid())
+  invoiceNumber String                 @unique
+  branchId      String
+  appointmentId String                 @unique
+  patientId     String
+  amount        Decimal
+  paidAmount    Decimal
+  currency      String                 @default("USD")
+  method        String?
+  status        pg.enum(PaymentStatus) @default("PENDING")
+  paidAt        DateTime?
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @onCreate(now()) @onUpdate(now())
+  deletedAt     DateTime?
+
+  branch        Branch                 @relation(fields: [branchId], references: [id])
+  appointment   Appointment            @relation(fields: [appointmentId], references: [id])
+  patient       PatientProfile         @relation(fields: [patientId], references: [id])
+
+  @@index([branchId, status])
+  @@index([patientId])
+  @@index([deletedAt])
+}
+
+model Notification {
+  id        String                       @id @onCreate(uuid())
+  userId    String
+  channel   pg.enum(NotificationChannel) @default("IN_APP")
+  title     String
+  message   String
+  isRead    Boolean                      @default(false)
+  readAt    DateTime?
+  createdAt DateTime                     @default(now())
+
+  user      User                         @relation(fields: [userId], references: [id])
+
+  @@index([userId, isRead, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @onCreate(uuid())
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String
+  metadata   Jsonb?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  actor      User?    @relation("ActorAuditLogs", fields: [actorId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+}
